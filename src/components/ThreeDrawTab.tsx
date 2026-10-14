@@ -10,6 +10,7 @@ import type { DrawOptions, Viewer } from "../types";
 import { CharacterStage } from "./CharacterStage";
 import { scheduleCharacterStagePreload } from "../lib/characterStageAssets";
 import { WinnerHistoryHeading } from "./WinnerHistoryHeading";
+import { ViewerChip } from "./ViewerChip";
 
 type Screen = "ready" | "collecting" | "completed" | "stage";
 type ChatStatus = "idle" | "connecting" | "connected" | "error";
@@ -23,6 +24,7 @@ interface TtsSettings {
 
 interface ThreeDrawTabProps {
   channelId: string;
+  onSelectViewer: (viewer: Viewer, ttsEnabled: boolean) => void;
 }
 
 function readStoredTtsSettings(): TtsSettings {
@@ -34,7 +36,7 @@ function readStoredTtsSettings(): TtsSettings {
   }
 }
 
-export function ThreeDrawTab({ channelId }: ThreeDrawTabProps) {
+export function ThreeDrawTab({ channelId, onSelectViewer }: ThreeDrawTabProps) {
   const [screen, setScreen] = useState<Screen>("ready");
   const [participants, setParticipants] = useState<Viewer[]>([]);
   const [previousWinners, setPreviousWinners] = useState<Viewer[]>([]);
@@ -426,6 +428,7 @@ export function ThreeDrawTab({ channelId }: ThreeDrawTabProps) {
                 <ViewerChip
                   key={viewer.userIdHash}
                   viewer={viewer}
+                  onClick={() => onSelectViewer(viewer, ttsSettings.enabled)}
                   inactive={
                     (options.subscriberOnly && !viewer.subscribe) ||
                     (options.excludePreviousWinners &&
@@ -453,6 +456,7 @@ export function ThreeDrawTab({ channelId }: ThreeDrawTabProps) {
                 key={`${winner.userIdHash}-${index}`}
                 viewer={winner}
                 prefix={`${index + 1}.`}
+                onClick={() => onSelectViewer(winner, ttsSettings.enabled)}
               />
             ))}
           </div>
@@ -489,27 +493,4 @@ function Status({ status }: { status: ChatStatus }) {
   };
 
   return <span className={`status ${status}`}>{labels[status]}</span>;
-}
-
-function ViewerChip({
-  viewer,
-  inactive = false,
-  prefix,
-  className = "",
-}: {
-  viewer: Viewer;
-  inactive?: boolean;
-  prefix?: string;
-  className?: string;
-}) {
-  return (
-    <div className={`viewer-chip ${inactive ? "inactive" : ""} ${className}`}>
-      {prefix ? <strong>{prefix}</strong> : null}
-      {viewer.badges.map((badge, index) => (
-        <img key={`${badge}-${index}`} src={badge} alt="" />
-      ))}
-      <span>{viewer.nickname}</span>
-      {viewer.subscribe ? <b>구독</b> : null}
-    </div>
-  );
 }

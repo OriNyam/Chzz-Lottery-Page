@@ -33,11 +33,12 @@ export async function getSystemVoices(): Promise<SpeechSynthesisVoice[]> {
   });
 }
 
-export async function speakMessage(message: string): Promise<void> {
+export async function speakMessage(message: string, signal?: AbortSignal): Promise<void> {
   const speakableMessage = stripChzzkEmotes(message);
-  if (!speakableMessage || !("speechSynthesis" in window)) return;
+  if (!speakableMessage || signal?.aborted || !("speechSynthesis" in window)) return;
 
   const voices = await getSystemVoices();
+  if (signal?.aborted) return;
   const selectedVoice =
     voices.find((voice) => voice.lang === "ko-KR") ?? voices[0];
   const utterance = new SpeechSynthesisUtterance(speakableMessage);

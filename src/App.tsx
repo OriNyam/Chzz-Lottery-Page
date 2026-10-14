@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { ThreeDrawTab } from "./components/ThreeDrawTab";
+import { ViewerChatModal } from "./components/ViewerChatModal";
+import { ViewerChip } from "./components/ViewerChip";
 import { WinnerHistoryHeading } from "./components/WinnerHistoryHeading";
 import { connectChat, connectDonation, type ChatConnection } from "./lib/chat";
 import { findChannel } from "./lib/channel";
@@ -216,6 +218,10 @@ function DrawApp({
   const [winners, setWinners] = useState<Viewer[]>([]);
   const [result, setResult] = useState<DrawResult | null>(null);
   const [slotOpen, setSlotOpen] = useState(false);
+  const [chatViewer, setChatViewer] = useState<{
+    viewer: Viewer;
+    ttsEnabled: boolean;
+  } | null>(null);
   const [timerEnabled, setTimerEnabled] = useState(false);
   const [timerMinutes, setTimerMinutes] = useState(1);
   const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
@@ -400,6 +406,7 @@ function DrawApp({
             ttsEnabled={ttsSettings.enabled}
             winners={winners}
             onResetWinners={() => setWinners([])}
+            onSelectViewer={(viewer) => setChatViewer({ viewer, ttsEnabled: ttsSettings.enabled })}
             onRestartCollecting={restartCollecting}
             onRunDraw={runDraw}
             onSetOptions={setOptions}
@@ -411,7 +418,10 @@ function DrawApp({
           />
         ) : null}
         {activeTab === "three-draw" ? (
-          <ThreeDrawTab channelId={channel.channelId} />
+          <ThreeDrawTab
+            channelId={channel.channelId}
+            onSelectViewer={(viewer, ttsEnabled) => setChatViewer({ viewer, ttsEnabled })}
+          />
         ) : null}
         {activeTab === "number-vote" ? (
           <NumberVoteTab channelId={channel.channelId} />
@@ -450,6 +460,15 @@ function DrawApp({
           onClose={() => setSlotOpen(false)}
         />
       ) : null}
+      {chatViewer ? (
+        <ViewerChatModal
+          key={chatViewer.viewer.userIdHash}
+          channelId={channel.channelId}
+          viewer={chatViewer.viewer}
+          ttsEnabled={chatViewer.ttsEnabled}
+          onClose={() => setChatViewer(null)}
+        />
+      ) : null}
     </div>
   );
 }
@@ -468,6 +487,7 @@ function ViewerDrawTab({
   ttsEnabled,
   winners,
   onResetWinners,
+  onSelectViewer,
   onRestartCollecting,
   onRunDraw,
   onSetOptions,
@@ -490,6 +510,7 @@ function ViewerDrawTab({
   ttsEnabled: boolean;
   winners: Viewer[];
   onResetWinners: () => void;
+  onSelectViewer: (viewer: Viewer) => void;
   onRestartCollecting: () => void;
   onRunDraw: () => void;
   onSetOptions: React.Dispatch<React.SetStateAction<DrawOptions>>;
@@ -616,6 +637,7 @@ function ViewerDrawTab({
                 <ViewerChip
                   key={viewer.userIdHash}
                   viewer={viewer}
+                  onClick={() => onSelectViewer(viewer)}
                   inactive={
                     (options.subscriberOnly && !viewer.subscribe) ||
                     (options.excludePreviousWinners &&
@@ -643,6 +665,7 @@ function ViewerDrawTab({
                 key={`${winner.userIdHash}-${index}`}
                 viewer={winner}
                 prefix={`${index + 1}.`}
+                onClick={() => onSelectViewer(winner)}
               />
             ))}
           </div>
@@ -1703,29 +1726,6 @@ function Status({ status }: { status: ChatStatus }) {
   };
 
   return <span className={`status ${status}`}>{labels[status]}</span>;
-}
-
-function ViewerChip({
-  viewer,
-  inactive = false,
-  prefix,
-  className = "",
-}: {
-  viewer: Viewer;
-  inactive?: boolean;
-  prefix?: string;
-  className?: string;
-}) {
-  return (
-    <div className={`viewer-chip ${inactive ? "inactive" : ""} ${className}`}>
-      {prefix ? <strong>{prefix}</strong> : null}
-      {viewer.badges.map((badge, index) => (
-        <img key={`${badge}-${index}`} src={badge} alt="" />
-      ))}
-      <span>{viewer.nickname}</span>
-      {viewer.subscribe ? <b>구독</b> : null}
-    </div>
-  );
 }
 
 function SlotModal({

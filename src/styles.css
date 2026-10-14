@@ -109,6 +109,9 @@ header { border-bottom: 1px solid rgba(201, 228, 251, .9); background: rgba(255,
 .empty { width: 100%; align-self: center; color: #92abc4; text-align: center; font-weight: 800; }
 .viewer-chip { display: inline-flex; align-items: center; gap: 6px; height: fit-content; padding: 9px 11px; border: 1px solid rgba(201, 228, 251, .9); border-radius: 9px; background: rgba(255, 255, 255, .82); color: var(--ink); font-size: 14px; font-weight: 800; box-shadow: 0 4px 10px rgba(89, 146, 204, .08); }
 .viewer-chip.inactive { opacity: .35; text-decoration: line-through; }
+.viewer-chip-button { text-align: left; }
+.viewer-chip-button:hover { border-color: var(--blue); }
+.viewer-chip-button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
 .viewer-chip img { width: 18px; height: 18px; object-fit: contain; }
 .viewer-chip b { color: #4f86c8; font-size: 10px; }
 .participant-footer { display: flex; justify-content: space-between; padding: 15px 18px; color: #6d8dad; border-top: 1px solid rgba(201, 228, 251, .85); background: rgba(244, 251, 255, .42); font-size: 13px; font-weight: 800; }
@@ -210,6 +213,10 @@ header { border-bottom: 1px solid rgba(201, 228, 251, .9); background: rgba(255,
 
 .modal-backdrop { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; padding: 20px; background: rgba(16, 36, 61, .46); backdrop-filter: blur(8px); }
 .slot-modal { width: min(720px, 100%); min-height: 320px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 20px; padding: 30px; border: 1px solid rgba(201, 228, 251, .95); border-radius: 20px; background: rgba(255, 255, 255, .92); box-shadow: 0 22px 70px rgba(89, 146, 204, .26); text-align: center; overflow: hidden; }
+.viewer-chat-dialog { margin: auto; max-width: calc(100vw - 40px); max-height: calc(100dvh - 40px); overflow-y: auto; color: var(--ink); }
+.viewer-chat-dialog:not([open]) { display: none; }
+.viewer-chat-dialog::backdrop { background: rgba(16, 36, 61, .46); backdrop-filter: blur(8px); }
+.viewer-chat-dialog .winner-viewer-chip { overflow-wrap: anywhere; }
 .slot-window { width: min(440px, 100%); height: 82px; overflow: hidden; border-block: 2px solid var(--blue-light); background: rgba(244, 251, 255, .9); }
 .slot-track { animation: slot-spin 2.8s cubic-bezier(.12,.72,.12,1) forwards; }
 .slot-row { height: 78px; display: grid; place-items: center; font-size: 25px; font-weight: 1000; }
