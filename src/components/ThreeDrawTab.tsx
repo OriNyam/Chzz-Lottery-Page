@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { connectChat, type ChatConnection } from "../lib/chat";
+import { connectChat, getChatConnectionFailureMessage, type ChatConnection } from "../lib/chat";
 import { selectEligibleViewers } from "../lib/draw";
 import { speakMessage, stopSpeaking } from "../lib/speech";
 import {
@@ -15,8 +15,6 @@ import { ViewerChip } from "./ViewerChip";
 type Screen = "ready" | "collecting" | "completed" | "stage";
 type ChatStatus = "idle" | "connecting" | "connected" | "error";
 const TTS_STORAGE_KEY = "fair-chzzk-draw-tts";
-const CHAT_CONNECTION_FAILURE_MESSAGE =
-  "채팅 연결에 실패했습니다. 연령제한, 지역제한 상태인지 확인해주세요.";
 
 interface TtsSettings {
   enabled: boolean;
@@ -113,9 +111,9 @@ export function ThreeDrawTab({ channelId, onSelectViewer }: ThreeDrawTabProps) {
           if (message) setNotice(message);
         }
       );
-    } catch {
+    } catch (error) {
       setChatStatus("error");
-      setNotice(CHAT_CONNECTION_FAILURE_MESSAGE);
+      setNotice(getChatConnectionFailureMessage(error));
     }
   }
 

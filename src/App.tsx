@@ -3,7 +3,7 @@ import { ThreeDrawTab } from "./components/ThreeDrawTab";
 import { ViewerChatModal } from "./components/ViewerChatModal";
 import { ViewerChip } from "./components/ViewerChip";
 import { WinnerHistoryHeading } from "./components/WinnerHistoryHeading";
-import { configureChatAuth, connectChat, connectDonation, type ChatConnection } from "./lib/chat";
+import { configureChatAuth, connectChat, connectDonation, getChatConnectionFailureMessage, type ChatConnection } from "./lib/chat";
 import { fetchAuthSession, logout, type AuthSession } from "./lib/auth";
 import { beginOAuthLogin, finishOAuthLogin, oauthLoginWasCancelled, recordOAuthLogout } from "./lib/authFlow";
 import { findChannel } from "./lib/channel";
@@ -27,8 +27,6 @@ import type {
 
 const CHANNEL_STORAGE_KEY = "fair-chzzk-draw-channel";
 const TTS_STORAGE_KEY = "fair-chzzk-draw-tts";
-const CHAT_CONNECTION_FAILURE_MESSAGE =
-  "채팅 연결에 실패했습니다. 연령제한, 지역제한 상태인지 확인해주세요.";
 const SHOW_TEST_PLAIN_CHAT_TOGGLE = false;
 const SHOW_TEST_PLAIN_DONATION_TOGGLE = true;
 const ENABLE_DONATION_VOTE_ROULETTE = false;
@@ -430,9 +428,9 @@ function DrawApp({
           if (message) setNotice(message);
         }
       );
-    } catch {
+    } catch (error) {
       setChatStatus("error");
-      setNotice(CHAT_CONNECTION_FAILURE_MESSAGE);
+      setNotice(getChatConnectionFailureMessage(error));
     }
   }
 
@@ -941,9 +939,9 @@ function NumberVoteTab({ channelId }: { channelId: string }) {
           if (message) setNotice(message);
         }
       );
-    } catch {
+    } catch (error) {
       setChatStatus("error");
-      setNotice(CHAT_CONNECTION_FAILURE_MESSAGE);
+      setNotice(getChatConnectionFailureMessage(error));
     }
   }
 
@@ -1384,9 +1382,9 @@ function FreeVoteRouletteTab({ channelId }: { channelId: string }) {
           if (message) setNotice(message);
         }
       );
-    } catch {
+    } catch (error) {
       setChatStatus("error");
-      setNotice(CHAT_CONNECTION_FAILURE_MESSAGE);
+      setNotice(getChatConnectionFailureMessage(error));
     }
   }
 

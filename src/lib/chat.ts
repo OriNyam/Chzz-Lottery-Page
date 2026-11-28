@@ -6,6 +6,15 @@ let authenticatedChannelId: string | null = null;
 let officialHub: OfficialChatHub | null = null;
 const legacyConnections = new Set<() => void>();
 
+export function getChatConnectionFailureMessage(error: unknown): string {
+  if (authenticatedChannelId !== null) {
+    return error instanceof Error && error.message
+      ? error.message
+      : "공식 채팅 연결에 실패했습니다. 로그인 상태와 API 권한을 확인해주세요.";
+  }
+  return "채팅 연결에 실패했습니다. 연령제한, 지역제한 상태인지 확인해주세요.";
+}
+
 export function configureChatAuth(channelId: string | null): void {
   if (authenticatedChannelId === channelId) return;
   officialHub?.stop();

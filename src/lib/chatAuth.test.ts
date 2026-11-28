@@ -10,13 +10,33 @@ vi.mock("chzzk", () => ({
     on(type: string, handler: (data?: unknown) => void) { this.handlers.set(type, handler); }
   },
 }));
-import { configureChatAuth, connectChat, connectDonation } from "./chat";
+import { configureChatAuth, connectChat, connectDonation, getChatConnectionFailureMessage } from "./chat";
 
 const CHANNEL = "a".repeat(32);
 beforeEach(() => { configureChatAuth(null); mocks.clients.length = 0; });
 afterEach(() => { configureChatAuth(CHANNEL); configureChatAuth(null); vi.unstubAllGlobals(); });
 
 describe("authenticated source selection", () => {
+  it("keeps the legacy restriction message for guests and actual official errors for authenticated users", () => {
+    expect(getChatConnectionFailureMessage(new Error("test"))).toContain("연령제한, 지역제한");
+    configureChatAuth(CHANNEL);
+    expect(getChatConnectionFailureMessage(new Error("치지직에 다시 로그인해 주세요."))).toBe("치지직에 다시 로그인해 주세요.");
+    expect(getChatConnectionFailureMessage(null)).toContain("공식 채팅");
+    expect(getChatConnectionFailureMessage(null)).not.toContain("연령제한");
+  });
+
+  it("uses the official API for a logged-in collection and reports permission failures without starting a crawler", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ error: "치지직 앱의 API 권한을 확인해주세요." }, { status: 403 })));
+    configureChatAuth(CHANNEL);
+    const onStatus = vi.fn();
+    const connection = await connectChat(CHANNEL, vi.fn(), onStatus);
+    for (let step = 0; step < 100; step++) await Promise.resolve();
+    expect(fetch).toHaveBeenCalledWith("/api/chzzk/subscribers?page=0", expect.any(Object));
+    expect(onStatus).toHaveBeenCalledWith("error", "치지직 앱의 API 권한을 확인해주세요.");
+    expect(mocks.clients).toHaveLength(0);
+    connection.disconnect();
+  });
+
   it("preserves guest crawler message identity, subscriber flag and donation source", async () => {
     const onChat = vi.fn();
     const onStatus = vi.fn();
