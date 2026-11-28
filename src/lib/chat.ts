@@ -1,5 +1,48 @@
 import { ChzzkChat, type DonationEvent, type Profile } from "chzzk";
 import type { Viewer } from "../types";
+import { OfficialChatHub, type ConnectionStatus } from "./officialChat";
+
+let authenticatedChannelId: string | null = null;
+let officialHub: OfficialChatHub | null = null;
+const legacyConnections = new Set<() => void>();
+
+export function configureChatAuth(channelId: string | null): void {
+  if (authenticatedChannelId === channelId) return;
+  officialHub?.stop();
+  officialHub = null;
+  for (const disconnect of legacyConnections) disconnect();
+  authenticatedChannelId = channelId;
+}
+
+function trackLegacyClient(client: ChzzkChat) {
+  let active = true;
+  const disconnect = () => {
+    if (!active) return;
+    active = false;
+    legacyConnections.delete(disconnect);
+    client.disconnect();
+  };
+  legacyConnections.add(disconnect);
+  return { isActive: () => active, disconnect };
+}
+
+function officialConnection(
+  channelId: string,
+  type: "chat" | "donation",
+  onMessage: (viewer: Viewer, message: string, payAmount: number) => void,
+  onStatus: ConnectionStatus,
+): ChatConnection {
+  if (channelId !== authenticatedChannelId) {
+    throw new Error("로그인한 채널의 채팅만 연결할 수 있습니다.");
+  }
+  if (!officialHub) {
+    const hub = new OfficialChatHub(channelId, () => {
+      if (officialHub === hub) officialHub = null;
+    });
+    officialHub = hub;
+  }
+  return officialHub.listen(type, onMessage, onStatus);
+}
 
 const BASE_URLS = {
   chzzkBaseUrl: "/api/proxy/chzzkBase",
@@ -147,50 +190,64 @@ export interface ChatConnection {
 export async function connectChat(
   channelId: string,
   onChat: (viewer: Viewer, message: string) => void,
-  onStatus: (status: "connected" | "error") => void
+  onStatus: ConnectionStatus
 ): Promise<ChatConnection> {
+  if (authenticatedChannelId !== null) {
+    return officialConnection(channelId, "chat", onChat, onStatus);
+  }
   const client = new ChzzkChat({
     channelId,
     pollInterval: 30_000,
     baseUrls: BASE_URLS,
   });
+  const tracked = trackLegacyClient(client);
 
-  client.on("connect", () => onStatus("connected"));
+  client.on("connect", () => { if (tracked.isActive()) onStatus("connected"); });
   client.on("chat", (chat) =>
-    onChat(profileToViewer(chat.profile), chat.message)
+    { if (tracked.isActive()) onChat(profileToViewer(chat.profile), chat.message); }
   );
 
   try {
     await client.connect();
   } catch {
-    onStatus("error");
+    if (tracked.isActive()) onStatus("error");
+    tracked.disconnect();
     throw new Error("치지직 채팅 연결에 실패했습니다.");
+  }
+  if (!tracked.isActive()) {
+    client.disconnect();
+    throw new Error("로그인 상태가 변경되었습니다. 다시 연결해 주세요.");
   }
 
   return {
-    disconnect: () => client.disconnect(),
+    disconnect: tracked.disconnect,
   };
 }
 
 export async function connectDonation(
   channelId: string,
   onDonation: (viewer: Viewer, message: string, payAmount: number) => void,
-  onStatus: (status: "connected" | "error") => void
+  onStatus: ConnectionStatus
 ): Promise<ChatConnection> {
+  if (authenticatedChannelId !== null) {
+    return officialConnection(channelId, "donation", onDonation, onStatus);
+  }
   const client = new ChzzkChat({
     channelId,
     pollInterval: 30_000,
     baseUrls: BASE_URLS,
   });
+  const tracked = trackLegacyClient(client);
   const handledDonationKeys = new Set<string>();
 
   function handleDonation(viewer: Viewer, message: string, payAmount: number, key: string) {
+    if (!tracked.isActive()) return;
     if (handledDonationKeys.has(key)) return;
     handledDonationKeys.add(key);
     onDonation(viewer, message, payAmount);
   }
 
-  client.on("connect", () => onStatus("connected"));
+  client.on("connect", () => { if (tracked.isActive()) onStatus("connected"); });
   client.on("donation", (donation) => {
     const viewer = donation.profile
       ? profileToViewer(donation.profile)
@@ -223,11 +280,16 @@ export async function connectDonation(
   try {
     await client.connect();
   } catch {
-    onStatus("error");
+    if (tracked.isActive()) onStatus("error");
+    tracked.disconnect();
     throw new Error("치지직 후원 메시지 연결에 실패했습니다.");
+  }
+  if (!tracked.isActive()) {
+    client.disconnect();
+    throw new Error("로그인 상태가 변경되었습니다. 다시 연결해 주세요.");
   }
 
   return {
-    disconnect: () => client.disconnect(),
+    disconnect: tracked.disconnect,
   };
 }

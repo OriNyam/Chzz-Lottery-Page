@@ -17,6 +17,9 @@ export function createProxyHandler(baseUrl: string) {
     targetUrl.search = incomingUrl.search;
 
     const headers = new Headers(request.headers);
+    // Public lookups never need this app's OAuth session or caller credentials.
+    headers.delete("cookie");
+    headers.delete("authorization");
     headers.delete("host");
     headers.delete("cf-connecting-ip");
     headers.delete("cf-ipcountry");

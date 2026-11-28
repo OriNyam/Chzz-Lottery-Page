@@ -76,6 +76,16 @@ header { border-bottom: 1px solid rgba(201, 228, 251, .9); background: rgba(255,
 .channel img, .channel-placeholder { width: 42px; height: 42px; border-radius: 50%; background: #dbeeff; object-fit: cover; }
 .channel strong { color: var(--ink-strong); }
 .channel span { display: block; color: #6d8dad; font-size: 12px; margin-top: 3px; }
+.header-account { justify-self: end; display: flex; justify-content: flex-end; align-items: center; gap: 10px; min-width: 0; }
+.header-account .channel { min-width: 0; }
+.header-account .channel > div:not(.channel-placeholder) { min-width: 0; }
+.header-account .channel strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 160px; }
+.account-actions { display: flex; align-items: center; gap: 8px; flex-shrink: 0; }
+.account-mode { color: var(--ink-strong); font-size: 12px; font-weight: 800; white-space: nowrap; }
+.login-button { padding: 12px 15px; white-space: nowrap; }
+.registration-account { position: absolute; top: 22px; right: 24px; }
+.registration:has(.registration-account) { padding-top: 94px; }
+.auth-notice { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 100; display: flex; align-items: center; gap: 12px; width: max-content; max-width: calc(100% - 28px); padding: 10px 14px; border: 1px solid #f4a7c6; border-radius: 12px; background: #fff5f8; color: #ab3d60; box-shadow: var(--shadow-small); font-size: 14px; }
 .content { max-width: 1440px; margin: 0 auto; padding: 24px; }
 .tab-list { display: flex; gap: 8px; margin-bottom: 14px; overflow-x: auto; }
 .tab-button { border: 1px solid var(--line); border-radius: 999px; padding: 10px 16px; color: var(--ink-strong); background: rgba(255, 255, 255, .68); font-weight: 900; white-space: nowrap; box-shadow: 0 6px 16px rgba(89, 146, 204, .08); }
@@ -270,6 +280,9 @@ header { border-bottom: 1px solid rgba(201, 228, 251, .9); background: rgba(255,
   .header-inner { display: flex; align-items: center; flex-direction: column; }
   .header-brand-mark { order: -1; height: 58px; }
   .channel { width: 100%; }
+  .header-account { width: 100%; flex-wrap: wrap; }
+  .header-account .channel { flex: 1; }
+  .header-account .account-actions { margin-left: auto; }
   .channel .text-button { margin-left: auto; }
   .roulette-preview-body { grid-template-columns: 1fr; }
   .roulette-ranking { max-height: 240px; }

@@ -108,7 +108,10 @@ export function ThreeDrawTab({ channelId, onSelectViewer }: ThreeDrawTabProps) {
       connectionRef.current = await connectChat(
         channelId,
         (viewer) => addParticipant(viewer),
-        (status) => setChatStatus(status)
+        (status, message) => {
+          setChatStatus(status);
+          if (message) setNotice(message);
+        }
       );
     } catch {
       setChatStatus("error");
