@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { authRequest, fetchAuthSession, logout } from "./auth";
 
 const CHANNEL = "a".repeat(32);
+const SESSION_VERSION = "public-session-version-123456789";
 let fetchMock: ReturnType<typeof vi.fn>;
 async function settle() { for (let i = 0; i < 100; i++) await Promise.resolve(); }
 beforeEach(() => {
@@ -14,17 +15,26 @@ afterEach(async () => { await settle(); vi.unstubAllGlobals(); vi.useRealTimers(
 describe("auth session client", () => {
   it("accepts only the authenticated server channel and never exposes tokens", async () => {
     const channel = { channelId: CHANNEL, channelName: "로그인 채널", channelImageUrl: "", followerCount: 123, verifiedMark: false };
-    fetchMock.mockResolvedValueOnce(Response.json({ authenticated: true, available: true, channel, accessToken: "must-not-be-exposed" }));
-    expect(await fetchAuthSession()).toEqual({ authenticated: true, available: true, channel });
+    fetchMock.mockResolvedValueOnce(Response.json({
+      authenticated: true, available: true, channel, sessionVersion: SESSION_VERSION,
+      accessToken: "must-not-be-exposed", refreshToken: "private-refresh", sessionId: "private-cookie-id",
+    }));
+    expect(await fetchAuthSession()).toEqual({ authenticated: true, available: true, channel, sessionVersion: SESSION_VERSION });
     expect(fetchMock.mock.calls[0][1]).toMatchObject({ credentials: "same-origin", cache: "no-store" });
   });
 
   it("rejects malformed login state instead of treating it as a guest", async () => {
-    fetchMock.mockResolvedValueOnce(Response.json({ authenticated: true, available: true, channel: { channelId: "wrong" } }));
+    fetchMock.mockResolvedValueOnce(Response.json({ authenticated: true, available: true, sessionVersion: SESSION_VERSION, channel: { channelId: "wrong" } }));
     await expect(fetchAuthSession()).rejects.toThrow("채널 정보");
   });
 
-  it("serializes rotating-cookie requests and posts logout", async () => {
+  it("requires an independent public session version rather than accepting a credential ID", async () => {
+    const channel = { channelId: CHANNEL, channelName: "로그인 채널", channelImageUrl: "", followerCount: 123, verifiedMark: false };
+    fetchMock.mockResolvedValueOnce(Response.json({ authenticated: true, available: true, channel, sessionId: "private-cookie-id" }));
+    await expect(fetchAuthSession()).rejects.toThrow("세션 정보");
+  });
+
+  it("serializes session requests and posts logout", async () => {
     let resolve!: (response: Response) => void;
     fetchMock.mockImplementationOnce(() => new Promise<Response>(done => { resolve = done; }));
     fetchMock.mockResolvedValueOnce(Response.json({ ok: true }));

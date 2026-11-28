@@ -1,10 +1,8 @@
 import type { Channel } from "../types";
 
-export interface AuthSession {
-  authenticated: boolean;
-  available: boolean;
-  channel?: Channel;
-}
+export type AuthSession =
+  | { authenticated: false; available: boolean }
+  | { authenticated: true; available: boolean; channel: Channel; sessionVersion: string };
 
 export class AuthRequestError extends Error {
   constructor(readonly status: number, message: string) {
@@ -20,7 +18,7 @@ function record(value: unknown): Record<string, unknown> | null {
     : null;
 }
 
-/** Serialize requests that can rotate an HttpOnly refresh-token cookie, including other tabs. */
+/** Coordinate browser requests; the server independently owns sessions and token rotation. */
 export function authRequest(path: string, init: RequestInit = {}): Promise<unknown> {
   const abort = new AbortController();
   let timedOut = false;
@@ -68,6 +66,10 @@ export async function fetchAuthSession(signal?: AbortSignal): Promise<AuthSessio
     throw new Error("로그인 정보를 확인할 수 없습니다.");
   }
   if (!data.authenticated) return { authenticated: false, available: data.available };
+  // This public marker is independent of the credential carried by the HttpOnly SID cookie.
+  if (typeof data.sessionVersion !== "string" || !/^[A-Za-z0-9_-]{16,128}$/.test(data.sessionVersion)) {
+    throw new Error("로그인 세션 정보를 확인할 수 없습니다.");
+  }
   const channel = record(data.channel);
   if (!channel || typeof channel.channelId !== "string" || !/^[a-f\d]{32}$/i.test(channel.channelId)
     || typeof channel.channelName !== "string" || !channel.channelName.trim()
@@ -78,6 +80,7 @@ export async function fetchAuthSession(signal?: AbortSignal): Promise<AuthSessio
   return {
     authenticated: true,
     available: data.available,
+    sessionVersion: data.sessionVersion,
     channel: {
       channelId: channel.channelId,
       channelName: channel.channelName,

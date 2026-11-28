@@ -1,3 +1,8 @@
-name = "fair-chzzk-draw"
+name = "chzz-lottery-page"
 compatibility_date = "2026-05-30"
 pages_build_output_dir = "./dist"
+
+[[durable_objects.bindings]]
+name = "AUTH_STORE"
+class_name = "LotteryAuthStore"
+script_name = "chzz-lottery-auth"

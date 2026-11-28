@@ -46,15 +46,41 @@ Cloudflare Pages 프로젝트의 해당 환경에 다음 Secrets/변수를 설�
 | `CHZZK_SESSION_SECRET` | 32자 이상의 충분히 긴 무작위 비밀 문자열 |
 | `CHZZK_REDIRECT_URI` | 등록한 콜백 URL. 생략하면 요청 출처의 `/api/auth/callback` |
 
-인증값은 Vite의 `VITE_*` 변수에 넣지 않습니다. 토큰은 암호화된 HttpOnly 쿠키로 보관하며
-브라우저 JavaScript나 공개 API 프록시에 전달하지 않습니다. Secret을 바꾸면 기존 로그인이 만료됩니다.
+인증값은 Vite의 `VITE_*` 변수에 넣지 않습니다. Access Token과 Refresh Token은 전용
+Cloudflare Durable Object의 SQLite 저장소에 암호화해서 보관합니다. 브라우저의 HttpOnly 쿠키에는
+무작위 세션 ID와 위변조 방지 서명만 남기며, 토큰이나 채널 정보를 넣지 않습니다.
+실제 세션 ID는 JavaScript 응답·저장소에도 전달하지 않습니다. Secret을 바꾸면 기존 로그인이 만료됩니다.
 설정이 없는 환경에서도 비로그인 추첨은 사용할 수 있습니다.
+
+### 서버 세션 저장소
+
+- Pages 프로젝트: `chzz-lottery-page`
+- 인증 저장소 Worker: `chzz-lottery-auth`
+- Durable Object 클래스: `LotteryAuthStore` / Pages 바인딩: `AUTH_STORE`
+- 브라우저 세션별로 별도의 SQLite Durable Object를 사용하며 시참 미니게임 저장소와 공유하지 않습니다.
+- 저장소 Worker는 공개 URL을 제공하지 않으며 Pages 서버의 바인딩으로만 호출합니다.
+- 로그인 state의 소비·완료·취소, 로그아웃 시 세션 폐기, 일회용 Refresh Token 갱신을 서버에서 관리합니다.
+- 로그아웃은 서버 세션부터 무효화합니다. 치지직 토큰 폐기가 실패해도 이전 쿠키로 다시 접근할 수 없습니다.
+- 기존 토큰 쿠키 형식은 수용하지 않습니다. 이 변경 배포 후 기존 사용자는 한 번 다시 로그인해야 합니다.
+
+저장소 Worker를 먼저 배포한 뒤 Pages를 배포합니다.
+
+```sh
+npm run deploy:auth
+npm run deploy:pages
+```
+
+`wrangler.auth.jsonc`는 저장소 Worker와 SQLite 마이그레이션을, `wrangler.toml`은 Pages의 외부
+Durable Object 바인딩을 정의합니다. 기존 Client ID·Secret·세션 암호화 키는 Pages의 Secret을 그대로
+사용하므로 저장소 Worker에 값을 복사해서 등록할 필요가 없습니다. 운영의 모델 URL 등 기존 변수도 유지합니다.
 
 로컬 입력 파일 `.dev.vars`의 `CHZZK_CLIENT_ID=""`, `CHZZK_CLIENT_SECRET=""`에 발급받은 값을 넣습니다.
 세션 암호화 키는 로컬 파일에 미리 생성했습니다. 이 파일은 Git에서 제외됩니다.
 새 체크아웃에서는 `.dev.vars.example`을 `.dev.vars`로 복사하고 세션 키도 생성합니다.
-로컬 실행은 `npm run dev:pages`를 사용합니다. 운영 Pages에는 위 항목을 별도로 등록해야 합니다.
+로컬 OAuth 테스트는 터미널 하나에서 `npm run dev:auth`로 저장소를 실행하고,
+다른 터미널에서 `npm run dev:pages`를 실행합니다. 운영 Pages에는 위 항목을 별도로 등록해야 합니다.
 `npm run dev`는 기존 공개 API 프록시 개발용이며 OAuth 서버 경로는 실행하지 않습니다.
+Vite 개발 서버는 `.dev.vars` 계열 파일의 HTTP 접근을 차단합니다.
 실제 계정 로그인·권한 동의·성인 설정 방송 채팅 수신은 앱 설정 후 별도로 확인해야 합니다.
 
 공식 채팅과 당첨자 채팅창은 브라우저 탭 안에서 하나의 소켓을 공유합니다.

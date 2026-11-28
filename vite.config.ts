@@ -21,6 +21,9 @@ export default defineConfig({
     },
   ],
   server: {
+    fs: {
+      deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/.dev.vars", "**/.dev.vars.*"],
+    },
     proxy: {
       "/api/proxy/chzzkBase": {
         target: "https://api.chzzk.naver.com",

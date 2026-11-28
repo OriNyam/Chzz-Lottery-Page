@@ -5,7 +5,7 @@ import { ViewerChip } from "./components/ViewerChip";
 import { WinnerHistoryHeading } from "./components/WinnerHistoryHeading";
 import { configureChatAuth, connectChat, connectDonation, getChatConnectionFailureMessage, type ChatConnection } from "./lib/chat";
 import { fetchAuthSession, logout, type AuthSession } from "./lib/auth";
-import { beginOAuthLogin, finishOAuthLogin, oauthLoginWasCancelled, recordOAuthLogout } from "./lib/authFlow";
+import { beginOAuthLogin, finishOAuthLogin, oauthLoginWasCancelled, recordOAuthLogout, recordVerifiedAuthSession, verifiedAuthVersion } from "./lib/authFlow";
 import { findChannel } from "./lib/channel";
 import { drawViewer, selectEligibleViewers } from "./lib/draw";
 import { speakMessage, stopSpeaking } from "./lib/speech";
@@ -122,6 +122,14 @@ function App() {
   const [sessionError, setSessionError] = useState(false);
   const authStarted = useRef(false);
   const authCleanupPending = useRef(false);
+  const authRef = useRef<AuthSession | null>(null);
+
+  function notifyVerifiedAuthChange(session: AuthSession) {
+    if (!recordVerifiedAuthSession(session) || typeof BroadcastChannel === "undefined") return;
+    const changed = new BroadcastChannel("fair-chzzk-auth");
+    changed.postMessage("changed");
+    changed.close();
+  }
 
   async function loadSession() {
     setSessionError(false);
@@ -134,7 +142,9 @@ function App() {
       }
       const session = await fetchAuthSession();
       configureChatAuth(session.authenticated ? session.channel!.channelId : null);
+      authRef.current = session;
       setAuth(session);
+      notifyVerifiedAuthChange(session);
     } catch {
       setSessionError(true);
     } finally {
@@ -151,11 +161,6 @@ function App() {
       if (url.searchParams.has("auth_success")) {
         if (!cancelledLogin) {
           finishOAuthLogin();
-          if (typeof BroadcastChannel !== "undefined") {
-            const changed = new BroadcastChannel("fair-chzzk-auth");
-            changed.postMessage("login");
-            changed.close();
-          }
         }
         url.searchParams.delete("auth_success");
         window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
@@ -177,11 +182,25 @@ function App() {
       }
       void loadSession();
     }
-    // A tab that logged out elsewhere must close its official connections too.
+    // A URL flag or broadcast is not proof of a login change. Recheck the server before resetting a draw.
     if (typeof BroadcastChannel === "undefined") return;
     const sync = new BroadcastChannel("fair-chzzk-auth");
-    sync.onmessage = () => window.location.reload();
-    return () => sync.close();
+    const abort = new AbortController();
+    let checking = false;
+    sync.onmessage = () => {
+      if (checking) return;
+      checking = true;
+      void fetchAuthSession(abort.signal).then((session) => {
+        if (abort.signal.aborted || !authRef.current) return;
+        if (verifiedAuthVersion(session) !== verifiedAuthVersion(authRef.current)) {
+          configureChatAuth(null);
+          window.location.reload();
+        }
+      }).catch(() => {
+        // Existing connections report their own API errors; an unverified signal cannot reset them.
+      }).finally(() => { checking = false; });
+    };
+    return () => { abort.abort(); sync.close(); };
   }, []);
 
   async function handleLogout() {
@@ -191,12 +210,10 @@ function App() {
     try {
       await logout();
       configureChatAuth(null);
-      setAuth({ authenticated: false, available: auth?.available ?? true });
-      if (typeof BroadcastChannel !== "undefined") {
-        const sync = new BroadcastChannel("fair-chzzk-auth");
-        sync.postMessage("logout");
-        sync.close();
-      }
+      const session: AuthSession = { authenticated: false, available: auth?.available ?? true };
+      authRef.current = session;
+      setAuth(session);
+      notifyVerifiedAuthChange(session);
     } catch {
       setAuthError("로그아웃하지 못했습니다. 다시 시도해주세요.");
     } finally {

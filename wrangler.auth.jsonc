@@ -1,0 +1,17 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "chzz-lottery-auth",
+  "main": "auth-worker/index.ts",
+  "compatibility_date": "2026-11-28",
+  "workers_dev": false,
+  "preview_urls": false,
+  "durable_objects": {
+    "bindings": [{ "name": "AUTH_STORE", "class_name": "LotteryAuthStore" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["LotteryAuthStore"] }],
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": false },
+    "traces": { "enabled": true }
+  }
+}

@@ -4,7 +4,10 @@ import {
   finishOAuthLogin,
   oauthLoginWasCancelled,
   recordOAuthLogout,
+  recordVerifiedAuthSession,
+  verifiedAuthVersion,
 } from "./authFlow";
+import type { AuthSession } from "./auth";
 
 function memoryStorage(): Storage {
   const values = new Map<string, string>();
@@ -24,6 +27,43 @@ beforeEach(() => {
 });
 
 afterEach(() => { vi.unstubAllGlobals(); });
+
+const guest: AuthSession = { authenticated: false, available: true };
+const loggedIn: AuthSession = {
+  authenticated: true, available: true, sessionVersion: "public-session-version-123456789",
+  channel: { channelId: "a".repeat(32), channelName: "로그인 채널", channelImageUrl: "", followerCount: 1, verifiedMark: false },
+};
+
+describe("verified session changes", () => {
+  it("records an initial observation without treating it as a changed login", () => {
+    expect(recordVerifiedAuthSession(loggedIn)).toBe(false);
+    expect(recordVerifiedAuthSession(loggedIn)).toBe(false);
+    expect(localStorage.getItem(localStorage.key(0)!)).toBe(loggedIn.sessionVersion);
+  });
+
+  it("signals an actual login, account replacement and logout exactly once", () => {
+    expect(recordVerifiedAuthSession(guest)).toBe(false);
+    expect(recordVerifiedAuthSession(loggedIn)).toBe(true);
+    expect(recordVerifiedAuthSession(loggedIn)).toBe(false);
+    const replacement: AuthSession = { ...loggedIn, sessionVersion: "another-public-session-version" };
+    expect(recordVerifiedAuthSession(replacement)).toBe(true);
+    expect(recordVerifiedAuthSession(guest)).toBe(true);
+    expect(recordVerifiedAuthSession(guest)).toBe(false);
+  });
+
+  it("does not signal changes for forged success URLs when the verified session is unchanged", () => {
+    recordVerifiedAuthSession(loggedIn);
+    vi.stubGlobal("window", { location: { href: "https://vote.example/?auth_success=1" } });
+    expect(recordVerifiedAuthSession(loggedIn)).toBe(false);
+    expect(verifiedAuthVersion(loggedIn)).toBe(loggedIn.sessionVersion);
+    expect(verifiedAuthVersion(guest)).toBe("guest");
+  });
+
+  it("does not reset other tabs when local session observation storage is unavailable", () => {
+    vi.stubGlobal("localStorage", { getItem: () => { throw new DOMException("Denied", "SecurityError"); } });
+    expect(recordVerifiedAuthSession(loggedIn)).toBe(false);
+  });
+});
 
 describe("browser OAuth cancellation", () => {
   it("starts an ordinary login without changing the shared logout generation", () => {

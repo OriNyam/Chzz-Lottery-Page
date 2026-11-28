@@ -10,6 +10,10 @@
     "preview": "vite preview",
     "test": "vitest run",
     "typecheck:functions": "tsc -p tsconfig.functions.json",
+    "typecheck:auth": "tsc -p tsconfig.auth-worker.json",
+    "types:auth": "wrangler types --config wrangler.auth.jsonc --env-file auth-worker/types.env --include-runtime false --include-main-module false --strict-vars false --env-interface AuthWorkerEnv auth-worker/env.d.ts",
+    "dev:auth": "wrangler dev --config wrangler.auth.jsonc",
+    "deploy:auth": "wrangler deploy --config wrangler.auth.jsonc",
     "dev:pages": "npm run build && wrangler pages dev dist",
     "deploy:pages": "npm run build && wrangler pages deploy dist"
   },
@@ -20,15 +24,17 @@
     "react-dom": "^18.3.1",
     "three": "^0.185.0",
     "typescript": "^5.7.3",
-    "vite": "^6.0.7"
+    "vite": "^6.4.6"
   },
   "devDependencies": {
-    "@cloudflare/workers-types": "^4.20250525.0",
+    "@cloudflare/workers-types": "^5.20261128.1",
     "@types/node": "^24.19.4",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
     "@types/three": "^0.185.0",
+    "esbuild": "0.25.12",
+    "miniflare": "5.20261127.0-beta",
     "vitest": "^4.1.7",
-    "wrangler": "^4.18.0"
+    "wrangler": "^4.169.0"
   }
 }
