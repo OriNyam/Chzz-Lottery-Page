@@ -1,0 +1,7 @@
+# 로컬 테스트 전 .dev.vars로 복사하고 본인 앱의 값 입력
+CHZZK_CLIENT_ID=""
+CHZZK_CLIENT_SECRET=""
+# 32자 이상의 무작위 문자열. 기존 미니게임과 다른 값 사용
+CHZZK_SESSION_SECRET=""
+# 치지직 개발자센터에 등록한 콜백 주소와 정확히 일치
+CHZZK_REDIRECT_URI="http://localhost:8788/api/auth/callback"

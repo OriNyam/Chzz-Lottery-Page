@@ -9,6 +9,7 @@
     "cloudflare:build": "npm run build",
     "preview": "vite preview",
     "test": "vitest run",
+    "typecheck:functions": "tsc -p tsconfig.functions.json",
     "dev:pages": "npm run build && wrangler pages dev dist",
     "deploy:pages": "npm run build && wrangler pages deploy dist"
   },
@@ -23,6 +24,7 @@
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^4.20250525.0",
+    "@types/node": "^24.19.4",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
     "@types/three": "^0.185.0",

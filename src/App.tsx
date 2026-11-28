@@ -3,7 +3,9 @@ import { ThreeDrawTab } from "./components/ThreeDrawTab";
 import { ViewerChatModal } from "./components/ViewerChatModal";
 import { ViewerChip } from "./components/ViewerChip";
 import { WinnerHistoryHeading } from "./components/WinnerHistoryHeading";
-import { connectChat, connectDonation, type ChatConnection } from "./lib/chat";
+import { configureChatAuth, connectChat, connectDonation, getChatConnectionFailureMessage, type ChatConnection } from "./lib/chat";
+import { fetchAuthSession, logout, type AuthSession } from "./lib/auth";
+import { beginOAuthLogin, finishOAuthLogin, oauthLoginWasCancelled, recordOAuthLogout } from "./lib/authFlow";
 import { findChannel } from "./lib/channel";
 import { drawViewer, selectEligibleViewers } from "./lib/draw";
 import { speakMessage, stopSpeaking } from "./lib/speech";
@@ -25,8 +27,6 @@ import type {
 
 const CHANNEL_STORAGE_KEY = "fair-chzzk-draw-channel";
 const TTS_STORAGE_KEY = "fair-chzzk-draw-tts";
-const CHAT_CONNECTION_FAILURE_MESSAGE =
-  "채팅 연결에 실패했습니다. 연령제한, 지역제한 상태인지 확인해주세요.";
 const SHOW_TEST_PLAIN_CHAT_TOGGLE = false;
 const SHOW_TEST_PLAIN_DONATION_TOGGLE = true;
 const ENABLE_DONATION_VOTE_ROULETTE = false;
@@ -116,33 +116,180 @@ function readStoredTtsSettings(): TtsSettings {
 
 function App() {
   const [channel, setChannel] = useState<Channel | null>(readStoredChannel);
+  const [auth, setAuth] = useState<AuthSession | null>(null);
+  const [authError, setAuthError] = useState("");
+  const [authBusy, setAuthBusy] = useState(false);
+  const [sessionError, setSessionError] = useState(false);
+  const authStarted = useRef(false);
+  const authCleanupPending = useRef(false);
 
-  if (!channel) {
+  async function loadSession() {
+    setSessionError(false);
+    setAuthBusy(true);
+    try {
+      if (authCleanupPending.current) {
+        await logout();
+        finishOAuthLogin();
+        authCleanupPending.current = false;
+      }
+      const session = await fetchAuthSession();
+      configureChatAuth(session.authenticated ? session.channel!.channelId : null);
+      setAuth(session);
+    } catch {
+      setSessionError(true);
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  useEffect(() => {
+    // StrictMode replays effects; an OAuth result must only be accepted once.
+    if (!authStarted.current) {
+      authStarted.current = true;
+      const url = new URL(window.location.href);
+      const cancelledLogin = oauthLoginWasCancelled();
+      if (url.searchParams.has("auth_success")) {
+        if (!cancelledLogin) {
+          finishOAuthLogin();
+          if (typeof BroadcastChannel !== "undefined") {
+            const changed = new BroadcastChannel("fair-chzzk-auth");
+            changed.postMessage("login");
+            changed.close();
+          }
+        }
+        url.searchParams.delete("auth_success");
+        window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+      }
+      if (url.searchParams.has("auth_error")) {
+        if (!cancelledLogin) finishOAuthLogin();
+        const code = url.searchParams.get("auth_error");
+        setAuthError(code === "access_denied"
+          ? "로그인이 취소되었습니다."
+          : "치지직 로그인에 실패했습니다. 다시 시도해주세요.");
+        url.searchParams.delete("auth_error");
+        window.history.replaceState(null, "", `${url.pathname}${url.search}${url.hash}`);
+      }
+      if (cancelledLogin) {
+        // A callback that finished after another tab logged out must not restore its session.
+        configureChatAuth(null);
+        authCleanupPending.current = true;
+        setAuthError("다른 탭에서 로그아웃되어 로그인이 취소되었습니다.");
+      }
+      void loadSession();
+    }
+    // A tab that logged out elsewhere must close its official connections too.
+    if (typeof BroadcastChannel === "undefined") return;
+    const sync = new BroadcastChannel("fair-chzzk-auth");
+    sync.onmessage = () => window.location.reload();
+    return () => sync.close();
+  }, []);
+
+  async function handleLogout() {
+    recordOAuthLogout();
+    setAuthBusy(true);
+    setAuthError("");
+    try {
+      await logout();
+      configureChatAuth(null);
+      setAuth({ authenticated: false, available: auth?.available ?? true });
+      if (typeof BroadcastChannel !== "undefined") {
+        const sync = new BroadcastChannel("fair-chzzk-auth");
+        sync.postMessage("logout");
+        sync.close();
+      }
+    } catch {
+      setAuthError("로그아웃하지 못했습니다. 다시 시도해주세요.");
+    } finally {
+      setAuthBusy(false);
+    }
+  }
+
+  const accountActions = (
+    <div className="account-actions">
+      {auth?.authenticated ? <span className="account-mode">공식 API</span> : null}
+      <button
+        type="button"
+        className={auth?.authenticated ? "text-button" : "primary login-button"}
+        disabled={authBusy || !auth}
+        onClick={() => {
+          if (auth?.authenticated) {
+            void handleLogout();
+          } else if (auth?.available) {
+            beginOAuthLogin();
+            window.location.assign("/api/auth/login");
+          } else {
+            setAuthError("치지직 로그인 설정이 필요합니다.");
+          }
+        }}
+      >
+        {authBusy ? "확인 중" : auth?.authenticated ? "로그아웃" : "치지직 로그인"}
+      </button>
+    </div>
+  );
+
+  if (!auth) {
     return (
+      <main className="page registration">
+        <section className="registration-card" aria-live="polite">
+          <img className="brand-mark" src="/nyami-logo.png" alt="Nyami" />
+          <p>{sessionError ? "로그인 상태를 확인하지 못했습니다." : "불러오는 중"}</p>
+          {sessionError ? (
+            <button className="primary" type="button" disabled={authBusy} onClick={() => void loadSession()}>
+              다시 시도
+            </button>
+          ) : null}
+        </section>
+      </main>
+    );
+  }
+
+  const activeChannel = auth.authenticated ? auth.channel! : channel;
+  const authNotice = authError ? (
+    <div className="auth-notice" role="alert">
+      <span>{authError}</span>
+      <button className="text-button" type="button" aria-label="알림 닫기" onClick={() => setAuthError("")}>닫기</button>
+    </div>
+  ) : null;
+
+  if (!activeChannel) {
+    return (
+      <>
+      {authNotice}
       <ChannelRegistration
+        accountActions={accountActions}
         onRegistered={(nextChannel) => {
           localStorage.setItem(CHANNEL_STORAGE_KEY, JSON.stringify(nextChannel));
           setChannel(nextChannel);
         }}
       />
+      </>
     );
   }
 
   return (
+    <>
+    {authNotice}
     <DrawApp
-      channel={channel}
+      key={`${auth.authenticated ? "official" : "public"}:${activeChannel.channelId}`}
+      channel={activeChannel}
+      authenticated={auth.authenticated}
+      accountActions={accountActions}
       onChangeChannel={() => {
+        if (auth.authenticated) return;
         localStorage.removeItem(CHANNEL_STORAGE_KEY);
         setChannel(null);
       }}
     />
+    </>
   );
 }
 
 function ChannelRegistration({
   onRegistered,
+  accountActions,
 }: {
   onRegistered: (channel: Channel) => void;
+  accountActions: React.ReactNode;
 }) {
   const [input, setInput] = useState("");
   const [error, setError] = useState("");
@@ -169,6 +316,7 @@ function ChannelRegistration({
 
   return (
     <main className="registration page">
+      <div className="registration-account">{accountActions}</div>
       <section className="registration-card">
         <img className="brand-mark" src="/nyami-logo.png" alt="Nyami" />
         <p className="eyebrow">치지직 추첨기: FAIR VOTE</p>
@@ -204,9 +352,13 @@ function ChannelRegistration({
 function DrawApp({
   channel,
   onChangeChannel,
+  authenticated,
+  accountActions,
 }: {
   channel: Channel;
   onChangeChannel: () => void;
+  authenticated: boolean;
+  accountActions: React.ReactNode;
 }) {
   const [activeTab, setActiveTab] = useState<AppTabId>("viewer-draw");
   const [screen, setScreen] = useState<Screen>("ready");
@@ -271,11 +423,14 @@ function DrawApp({
       connectionRef.current = await connectChat(
         channel.channelId,
         (viewer) => addParticipant(viewer),
-        (status) => setChatStatus(status)
+        (status, message) => {
+          setChatStatus(status);
+          if (message) setNotice(message);
+        }
       );
-    } catch {
+    } catch (error) {
       setChatStatus("error");
-      setNotice(CHAT_CONNECTION_FAILURE_MESSAGE);
+      setNotice(getChatConnectionFailureMessage(error));
     }
   }
 
@@ -360,6 +515,7 @@ function DrawApp({
             <h1>{activeTabLabel}</h1>
           </div>
           <img className="header-brand-mark" src="/nyami-logo.png" alt="Nyami" />
+          <div className="header-account">
           <div className="channel">
             {channel.channelImageUrl ? (
               <img src={channel.channelImageUrl} alt="" />
@@ -370,9 +526,11 @@ function DrawApp({
               <strong>{channel.channelName}</strong>
               <span>팔로워 {formatNumber(channel.followerCount)}명</span>
             </div>
-            <button className="text-button" onClick={onChangeChannel}>
+            {!authenticated ? <button className="text-button" onClick={onChangeChannel}>
               채널 변경
-            </button>
+            </button> : null}
+          </div>
+          {accountActions}
           </div>
         </div>
       </header>
@@ -776,11 +934,14 @@ function NumberVoteTab({ channelId }: { channelId: string }) {
       connectionRef.current = await connectChat(
         channelId,
         addVote,
-        (status) => setChatStatus(status)
+        (status, message) => {
+          setChatStatus(status);
+          if (message) setNotice(message);
+        }
       );
-    } catch {
+    } catch (error) {
       setChatStatus("error");
-      setNotice(CHAT_CONNECTION_FAILURE_MESSAGE);
+      setNotice(getChatConnectionFailureMessage(error));
     }
   }
 
@@ -1216,11 +1377,14 @@ function FreeVoteRouletteTab({ channelId }: { channelId: string }) {
       connectionRef.current = await connectChat(
         channelId,
         addVoteOption,
-        (status) => setChatStatus(status)
+        (status, message) => {
+          setChatStatus(status);
+          if (message) setNotice(message);
+        }
       );
-    } catch {
+    } catch (error) {
       setChatStatus("error");
-      setNotice(CHAT_CONNECTION_FAILURE_MESSAGE);
+      setNotice(getChatConnectionFailureMessage(error));
     }
   }
 
@@ -1495,7 +1659,10 @@ function DonationVoteRouletteTab({ channelId }: { channelId: string }) {
       connectionRef.current = await connectDonation(
         channelId,
         addDonationVote,
-        (status) => setChatStatus(status)
+        (status, message) => {
+          setChatStatus(status);
+          if (message) setNotice(message);
+        }
       );
     } catch {
       setChatStatus("error");

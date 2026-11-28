@@ -1,5 +1,5 @@
 {
   "version": 1,
-  "include": ["/api/proxy/*"],
+  "include": ["/api/proxy/*", "/api/auth/*", "/api/chzzk/*"],
   "exclude": []
 }

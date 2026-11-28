@@ -10,7 +10,7 @@
     "moduleDetection": "force",
     "noEmit": true,
     "strict": true,
-    "types": ["@cloudflare/workers-types"]
+    "types": ["@cloudflare/workers-types", "node"]
   },
   "include": ["vite.config.ts", "functions"]
 }
