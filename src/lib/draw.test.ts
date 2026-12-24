@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { drawViewer, selectEligibleViewers } from "./draw";
+import { createThreeDrawOrbAssignments } from "./threeDraw";
 import type { DrawOptions, Viewer } from "../types";
 
 const viewers: Viewer[] = [
@@ -101,5 +102,20 @@ describe("drawViewer", () => {
         })
       )
     ).toThrow("추첨 가능한 참여자가 없습니다.");
+  });
+
+  it("restores excluded participants in both draws after the filters are disabled", () => {
+    const previousWinners = [viewers[1], viewers[2]];
+    const filtersEnabled = options({ subscriberOnly: true, excludePreviousWinners: true });
+
+    expect(() => drawViewer(viewers, previousWinners, filtersEnabled)).toThrow();
+    expect(() => createThreeDrawOrbAssignments(viewers, previousWinners, filtersEnabled)).toThrow();
+
+    expect(drawViewer(viewers, previousWinners, options()).candidates).toEqual(viewers);
+    expect(
+      createThreeDrawOrbAssignments(viewers, previousWinners, options())
+        .map(({ winner }) => winner.userIdHash)
+        .sort()
+    ).toEqual(viewers.map(({ userIdHash }) => userIdHash).sort());
   });
 });

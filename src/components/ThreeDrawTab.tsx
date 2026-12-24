@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { connectChat, getChatConnectionFailureMessage, type ChatConnection } from "../lib/chat";
-import { selectEligibleViewers } from "../lib/draw";
+import { NO_ELIGIBLE_VIEWERS_MESSAGE, selectEligibleViewers } from "../lib/draw";
 import { speakMessage, stopSpeaking } from "../lib/speech";
 import {
   createThreeDrawOrbAssignments,
@@ -125,14 +125,13 @@ export function ThreeDrawTab({ channelId, onSelectViewer }: ThreeDrawTabProps) {
   }
 
   function startThreeDraw() {
-    stopCollecting();
-
     try {
       const nextAssignments = createThreeDrawOrbAssignments(
         [...participantMapRef.current.values()],
         previousWinners,
         options
       );
+      stopCollecting();
       setAssignments(nextAssignments);
       setRevealedWinnerIds(new Set());
       setPrimaryWinner(null);
@@ -143,7 +142,6 @@ export function ThreeDrawTab({ channelId, onSelectViewer }: ThreeDrawTabProps) {
       setScreen("stage");
     } catch (error) {
       setNotice(error instanceof Error ? error.message : "3D 추첨을 시작하지 못했습니다.");
-      setScreen("collecting");
     }
   }
 
@@ -270,10 +268,20 @@ export function ThreeDrawTab({ channelId, onSelectViewer }: ThreeDrawTabProps) {
     };
   }, [channelId, primaryWinner, ttsSettings.enabled]);
 
-  const eligibleCount = useMemo(
-    () => selectEligibleViewers(participants, previousWinners, options).length,
+  const eligibleViewerIds = useMemo(
+    () => new Set(
+      selectEligibleViewers(participants, previousWinners, options).map((viewer) => viewer.userIdHash)
+    ),
     [participants, previousWinners, options]
   );
+  const eligibleCount = eligibleViewerIds.size;
+  useEffect(() => {
+    if (eligibleCount > 0) {
+      setNotice((current) =>
+        current === NO_ELIGIBLE_VIEWERS_MESSAGE ? "" : current
+      );
+    }
+  }, [eligibleCount]);
   const remainingTimeText = useMemo(() => {
     if (remainingSeconds === null) return "";
     const minutes = Math.floor(remainingSeconds / 60);
@@ -430,13 +438,7 @@ export function ThreeDrawTab({ channelId, onSelectViewer }: ThreeDrawTabProps) {
                   key={viewer.userIdHash}
                   viewer={viewer}
                   onClick={() => onSelectViewer(viewer, ttsSettings.enabled)}
-                  inactive={
-                    (options.subscriberOnly && !viewer.subscribe) ||
-                    (options.excludePreviousWinners &&
-                      previousWinners.some(
-                        (winner) => winner.userIdHash === viewer.userIdHash
-                      ))
-                  }
+                  inactive={!eligibleViewerIds.has(viewer.userIdHash)}
                 />
               ))
             )}

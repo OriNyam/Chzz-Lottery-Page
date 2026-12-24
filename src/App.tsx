@@ -7,7 +7,11 @@ import { configureChatAuth, connectChat, connectDonation, getChatConnectionFailu
 import { fetchAuthSession, logout, type AuthSession } from "./lib/auth";
 import { beginOAuthLogin, finishOAuthLogin, oauthLoginWasCancelled, recordOAuthLogout, recordVerifiedAuthSession, verifiedAuthVersion } from "./lib/authFlow";
 import { findChannel } from "./lib/channel";
-import { drawViewer, selectEligibleViewers } from "./lib/draw";
+import {
+  drawViewer,
+  NO_ELIGIBLE_VIEWERS_MESSAGE,
+  selectEligibleViewers,
+} from "./lib/draw";
 import { speakMessage, stopSpeaking } from "./lib/speech";
 import {
   drawVoteOption,
@@ -508,10 +512,20 @@ function DrawApp({
     };
   }, []);
 
-  const eligibleCount = useMemo(
-    () => selectEligibleViewers(participants, winners, options).length,
+  const eligibleViewerIds = useMemo(
+    () => new Set(
+      selectEligibleViewers(participants, winners, options).map((viewer) => viewer.userIdHash)
+    ),
     [participants, winners, options]
   );
+  const eligibleCount = eligibleViewerIds.size;
+  useEffect(() => {
+    if (eligibleCount > 0) {
+      setNotice((current) =>
+        current === NO_ELIGIBLE_VIEWERS_MESSAGE ? "" : current
+      );
+    }
+  }, [eligibleCount]);
   const remainingTimeText = useMemo(() => {
     if (remainingSeconds === null) return "";
 
@@ -570,6 +584,7 @@ function DrawApp({
           <ViewerDrawTab
             chatStatus={chatStatus}
             eligibleCount={eligibleCount}
+            eligibleViewerIds={eligibleViewerIds}
             notice={notice}
             options={options}
             participants={participants}
@@ -651,6 +666,7 @@ function DrawApp({
 function ViewerDrawTab({
   chatStatus,
   eligibleCount,
+  eligibleViewerIds,
   notice,
   options,
   participants,
@@ -674,6 +690,7 @@ function ViewerDrawTab({
 }: {
   chatStatus: ChatStatus;
   eligibleCount: number;
+  eligibleViewerIds: ReadonlySet<string>;
   notice: string;
   options: DrawOptions;
   participants: Viewer[];
@@ -813,13 +830,7 @@ function ViewerDrawTab({
                   key={viewer.userIdHash}
                   viewer={viewer}
                   onClick={() => onSelectViewer(viewer)}
-                  inactive={
-                    (options.subscriberOnly && !viewer.subscribe) ||
-                    (options.excludePreviousWinners &&
-                      winners.some(
-                        (winner) => winner.userIdHash === viewer.userIdHash
-                      ))
-                  }
+                  inactive={!eligibleViewerIds.has(viewer.userIdHash)}
                 />
               ))
             )}

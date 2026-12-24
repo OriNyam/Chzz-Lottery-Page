@@ -1,6 +1,8 @@
 import { secureShuffle } from "./fairRandom";
 import type { DrawOptions, DrawResult, Viewer } from "../types";
 
+export const NO_ELIGIBLE_VIEWERS_MESSAGE = "추첨 가능한 참여자가 없습니다.";
+
 export function selectEligibleViewers(
   viewers: readonly Viewer[],
   previousWinners: readonly Viewer[],
@@ -27,7 +29,7 @@ export function drawViewer(
   const candidates = selectEligibleViewers(viewers, previousWinners, options);
 
   if (candidates.length === 0) {
-    throw new Error("추첨 가능한 참여자가 없습니다.");
+    throw new Error(NO_ELIGIBLE_VIEWERS_MESSAGE);
   }
 
   const shuffledCandidates = shuffle(candidates);

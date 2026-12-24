@@ -1,5 +1,5 @@
 import { secureShuffle } from "./fairRandom";
-import { selectEligibleViewers } from "./draw";
+import { NO_ELIGIBLE_VIEWERS_MESSAGE, selectEligibleViewers } from "./draw";
 import type { DrawOptions, Viewer } from "../types";
 
 export interface ThreeDrawOrbAssignment {
@@ -15,7 +15,7 @@ export function createThreeDrawOrbAssignments(
   const candidates = selectEligibleViewers(viewers, previousWinners, options);
 
   if (candidates.length === 0) {
-    throw new Error("추첨 가능한 참여자가 없습니다.");
+    throw new Error(NO_ELIGIBLE_VIEWERS_MESSAGE);
   }
 
   const winnerCount = Math.min(5, candidates.length);
